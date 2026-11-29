@@ -81,6 +81,10 @@
 }
 
 .adm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--adm-bg);
   min-height: 82px;
   display: flex;
   flex-wrap: wrap;

@@ -16,7 +16,11 @@ const ASSETS = {
 
 const CONTROL_CSS = `
 <style id="ce-live-controls-style">
-.ce-live-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow);font-size:12px;color:var(--muted)}
+.ce-live-bar{position:sticky;top:82px;z-index:39;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow);font-size:12px;color:var(--muted)}
+.table-search-spinner{display:inline-block;width:15px;height:15px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ce-search-spin .7s linear infinite;vertical-align:middle}
+@keyframes ce-search-spin{to{transform:rotate(360deg)}}
+.ce-live-bar .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:720px){.ce-live-bar{top:70px}}
 .ce-live-bar form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 auto}
 .ce-live-bar label{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:700;color:var(--ink)}
 .ce-live-bar select,.ce-live-bar input{border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);padding:5px 8px;min-height:32px;font:inherit}

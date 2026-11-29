@@ -788,7 +788,13 @@
       state.pageNo = 1;
       state.pages.clear();
       state.cursors.clear();
-      status.textContent = 'جست‌وجو در پایگاه داده پس از مکث…';
+      const spinner = document.createElement('span');
+      spinner.className = 'table-search-spinner';
+      spinner.setAttribute('aria-hidden','true');
+      const announcement = document.createElement('span');
+      announcement.className = 'sr-only';
+      announcement.textContent = 'جست‌وجو در حال اجراست';
+      status.replaceChildren(spinner,announcement);
       status.removeAttribute('data-error');
       if (pager) updateTablePager(pager,1,state.total,true);
       debounceTimer = setTimeout(async () => {
@@ -834,7 +840,7 @@
         } finally {
           if (generation === state.generation) state.loading = false;
         }
-      }, 1500);
+      }, 500);
     });
 
     button.addEventListener('click', async () => {

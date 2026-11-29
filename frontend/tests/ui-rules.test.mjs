@@ -59,8 +59,14 @@ test('دکمهٔ اصلی پنل ادمین در حالت عادی هم آبی �
 test('جست‌وجوی جدول با debounce به API پایگاه داده می‌رود و شمارنده را از نتایج سرور می‌گیرد', () => {
   const client = read('../backend/services/legacy-report/assets/client.js');
   const render = read('../backend/services/legacy-report/render.js');
+  const reportBuilder = read('../backend/services/legacy-report/report-builder.js');
+  const adminCss = read('app/admin/admin.css');
   assert.match(client, /search\.addEventListener\('input'/);
-  assert.match(client, /\}, 1500\)/);
+  assert.match(client, /\}, 500\)/);
+  assert.match(client, /table-search-spinner/);
+  assert.match(reportBuilder, /\.ce-live-bar\{position:sticky;top:82px/);
+  assert.match(reportBuilder, /@keyframes ce-search-spin/);
+  assert.match(adminCss, /\.adm-topbar\s*\{\s*position: sticky;\s*top: 0;/);
   assert.match(client, /params\.set\('search',state\.search\)/);
   assert.match(client, /نمایش \$\{numberFormat\.format\(rows\.length\)\} از \$\{numberFormat\.format\(state\.total\)\} نتیجه/);
   assert.match(client, /data-search-caption/);
