@@ -56,6 +56,16 @@ test('دکمهٔ اصلی پنل ادمین در حالت عادی هم آبی �
   assert.match(tail, /\.adm-btn\.adm-btn-primary:disabled/);
 });
 
+test('پایش اجراها فقط پنج جاب آخر را نشان می‌دهد و جزئیات گام‌ها پیش‌فرض بسته است', () => {
+  const monitor = read('app/admin/JobsMonitor.tsx');
+  const css = read('app/admin/admin.css');
+  assert.ok(monitor.includes('.sort((a, b) => createdAtMs(b) - createdAtMs(a))'));
+  assert.ok(monitor.includes('.slice(0, 5)'));
+  assert.match(monitor, /<details className="adm-job-steps">/);
+  assert.match(css, /\.adm-job-card\s*\{[^}]*padding:\s*9px 12px/s);
+  assert.match(css, /\.adm-job-steps > summary\s*\{/);
+});
+
 test('نام CreditEvaluation در داشبورد و جزئیات گزارش یکپارچه است و هدر جزئیات تمام‌عرض می‌ماند', () => {
   const login = read('app/login/page.tsx');
   const report = read('../backend/services/legacy-report/render.js');

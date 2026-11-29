@@ -1,11 +1,6 @@
 'use client';
 
-/**
- * F6 — بلوک «وضعیت اجراهای تحلیل» از `AdminClient.tsx` جدا شد.
- *
- * بخش stateful قبلی ۱۵۰۸ خط بود؛ حالا این بخش ارائه‌ای (presentational) مستقل است:
- * فقط داده می‌گیرد و رندر می‌کند ⇒ قابل تست، قابل بازاستفاده در صفحهٔ جزئیات جاب.
- */
+/** Compact recent job status cards for the admin dashboard. */
 import React from 'react';
 import { faNum, formatDateTimeFa, jobFilterSummary, jobProgressPercent, StatusBadge } from './format';
 
@@ -44,92 +39,153 @@ export type AdminJob = {
   steps?: AdminJobStep[];
 };
 
+const createdAtMs = (job: AdminJob) => {
+  const value = Date.parse(job.createdAt || '');
+  return Number.isFinite(value) ? value : 0;
+};
+
 export default function JobsMonitor({ jobs }: { jobs?: AdminJob[] | null }) {
+  const allJobs = jobs ?? [];
+  const recentJobs = [...allJobs]
+    .sort((a, b) => createdAtMs(b) - createdAtMs(a))
+    .slice(0, 5);
+
   return (
-    <section className="adm-card" style={{ marginBottom: 22 }} aria-label="وضعیت اجراهای تحلیل">
+    <section className="adm-card adm-jobs-monitor" aria-label="وضعیت اجراهای تحلیل">
       <div className="adm-section-head">
         <div>
           <h2>وضعیت اجراهای تحلیل</h2>
+          {allJobs.length > 0 && (
+            <small className="adm-jobs-limit-note">
+              نمایش {faNum(recentJobs.length)} اجرای اخیر{allJobs.length > recentJobs.length ? ` از ${faNum(allJobs.length)}` : ''}
+            </small>
+          )}
         </div>
-        {Boolean(jobs?.some((j) => j.status === 'running')) && (
+        {Boolean(recentJobs.some((job) => job.status === 'running')) && (
           <span className="adm-badge run">⟳ در حال تحلیل...</span>
         )}
       </div>
 
-      {!jobs?.length ? (
-        <p style={{ color: 'var(--adm-muted)', margin: 0, fontSize: 13 }}>اجرایی ثبت نشده است.</p>
+      {!recentJobs.length ? (
+        <p className="adm-jobs-empty">اجرایی ثبت نشده است.</p>
       ) : (
-        jobs.map((job) => {
-          const finishedSteps = Number(job.completedSteps || 0) + Number(job.failedSteps || 0);
-          const pct = jobProgressPercent(job);
-          return (
-            <div className="adm-job-card" key={job.id}>
-              <div className="adm-job-head">
-                <div>
-                  <strong>
-                    {job.source === 'cron'
-                      ? '⏰ اجرای خودکار کران شبانه'
-                      : job.source === 'cron_manual'
-                        ? '▶ اجرای فوری تنظیمات کران'
-                        : '🛠 اجرای دستی ادمین'}
-                  </strong>{' '}
-                  <small className="adm-ltr" style={{ color: 'var(--adm-muted)' }}>
-                    ({job.id})
-                  </small>
-                  <div style={{ fontSize: 11.5, color: 'var(--adm-muted)', marginTop: 2 }}>
-                    شروع: {formatDateTimeFa(job.createdAt)} · استراتژی:{' '}
-                    <b>{job.conflictStrategy === 'rebuild' ? 'بازسازی کامل (Rebuild)' : 'بروزرسانی (Upsert)'}</b>
-                    {jobFilterSummary(job.filters).map((part) => ` · ${part}`).join('')}
+        <div className="adm-job-list">
+          {recentJobs.map((job) => {
+            const finishedSteps = Number(job.completedSteps || 0) + Number(job.failedSteps || 0);
+            const pct = jobProgressPercent(job);
+            const steps = job.steps ?? [];
+            const runningStep = steps.find((step) => step.status === 'running');
+            const failedStep = steps.find((step) => step.status === 'failed' || step.error);
+            const strategy = job.conflictStrategy === 'rebuild' ? 'بازسازی کامل (Rebuild)' : 'بروزرسانی (Upsert)';
+            const meta = [
+              `شروع: ${formatDateTimeFa(job.createdAt)}`,
+              `استراتژی: ${strategy}`,
+              ...jobFilterSummary(job.filters),
+            ].join(' · ');
+
+            return (
+              <article className="adm-job-card" key={job.id}>
+                <div className="adm-job-head">
+                  <div className="adm-job-main">
+                    <div className="adm-job-title-line">
+                      <strong className="adm-job-title">
+                        {job.source === 'cron'
+                          ? '⏰ اجرای خودکار کران شبانه'
+                          : job.source === 'cron_manual'
+                            ? '▶ اجرای فوری تنظیمات کران'
+                            : '🛠 اجرای دستی ادمین'}
+                      </strong>
+                      <small className="adm-job-id adm-ltr" title={String(job.id)}>({job.id})</small>
+                    </div>
+                    <div className="adm-job-meta" title={meta}>{meta}</div>
+                  </div>
+                  <div className="adm-job-state">
+                    <span className="adm-job-step-count">
+                      {faNum(finishedSteps)} از {faNum(job.totalSteps)} گام
+                    </span>
+                    <StatusBadge status={job.status} />
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700 }}>
-                    {faNum(finishedSteps)} از {faNum(job.totalSteps)} گام
-                  </span>
-                  <StatusBadge status={job.status} />
-                </div>
-              </div>
 
-              <div className="adm-progress-track">
-                <div
-                  className="adm-progress-bar"
-                  style={{ width: `${job.status === 'running' ? Math.max(pct, 8) : pct}%` }}
-                />
-              </div>
-
-              <div className="adm-step-list">
-                {(job.steps ?? []).map((st, idx) => (
-                  <div className="adm-step-item" key={`${st.bank}-${st.day}-${idx}`}>
-                    <div>
-                      <strong>{st.bankLabel}</strong> — روز <b className="adm-ltr">{faNum(st.day)}</b>
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-                      {st.status === 'running' && st.liveProgress && (
-                        <span style={{ color: 'var(--adm-accent-strong)' }}>
-                          چک‌پوینت: {faNum(st.liveProgress.checkpoint)} /{' '}
-                          {faNum(st.liveProgress.source_total ?? '؟')} (موفق:{' '}
-                          {faNum(st.liveProgress.success_count)} · ناموفق:{' '}
-                          {faNum(st.liveProgress.fail_count)})
-                        </span>
-                      )}
-                      {st.result && (
-                        <span>
-                          کل منبع: <b>{faNum(st.result.source_total)}</b> · پردازش‌شده:{' '}
-                          <b>{faNum(st.result.processed)}</b> · موفق:{' '}
-                          <b style={{ color: 'var(--adm-green)' }}>{faNum(st.result.success)}</b> · ناموفق:{' '}
-                          <b style={{ color: 'var(--adm-amber)' }}>{faNum(st.result.fail)}</b>
-                          {st.result.rebuild ? ` · حذف قبلی: ${faNum(st.result.deleted)}` : ''}
-                        </span>
-                      )}
-                      {st.error && <span style={{ color: 'var(--adm-red)', fontWeight: 700 }}>{st.error}</span>}
-                      <StatusBadge status={st.status} />
-                    </div>
+                <div className="adm-job-progress-row">
+                  <div
+                    className="adm-progress-track"
+                    role="progressbar"
+                    aria-label={`پیشرفت اجرای ${job.id}`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                  >
+                    <div
+                      className="adm-progress-bar"
+                      style={{ width: `${job.status === 'running' ? Math.max(pct, 8) : pct}%` }}
+                    />
                   </div>
-                ))}
-              </div>
-            </div>
-          );
-        })
+                  <small>{faNum(pct)}٪</small>
+                </div>
+
+                {runningStep && (
+                  <div className="adm-job-step-highlight is-running">
+                    <b>در حال اجرا:</b> {runningStep.bankLabel || runningStep.bank || 'بانک'} — روز{' '}
+                    <b className="adm-ltr">{faNum(runningStep.day)}</b>
+                    {runningStep.liveProgress && (
+                      <span>
+                        {' '}· چک‌پوینت {faNum(runningStep.liveProgress.checkpoint)} از{' '}
+                        {faNum(runningStep.liveProgress.source_total ?? '؟')}
+                      </span>
+                    )}
+                  </div>
+                )}
+                {failedStep && (
+                  <div className="adm-job-step-highlight is-error" title={failedStep.error || 'گام ناموفق'}>
+                    <b>{failedStep.bankLabel || failedStep.bank || 'گام ناموفق'}:</b>{' '}
+                    {failedStep.error || 'اجرای این گام ناموفق بود.'}
+                  </div>
+                )}
+
+                {steps.length > 0 && (
+                  <details className="adm-job-steps">
+                    <summary>
+                      <span>جزئیات گام‌ها</span>
+                      <span className="adm-job-steps-count">{faNum(steps.length)} گام</span>
+                    </summary>
+                    <div className="adm-step-list">
+                      {steps.map((step, idx) => (
+                        <div className="adm-step-item" key={`${step.bank}-${step.day}-${idx}`}>
+                          <div className="adm-step-title">
+                            <strong>{step.bankLabel || step.bank || 'بانک'}</strong>
+                            <span>روز <b className="adm-ltr">{faNum(step.day)}</b></span>
+                          </div>
+                          <div className="adm-step-data">
+                            {step.status === 'running' && step.liveProgress && (
+                              <span className="adm-step-live">
+                                چک‌پوینت: {faNum(step.liveProgress.checkpoint)} /{' '}
+                                {faNum(step.liveProgress.source_total ?? '؟')} · موفق:{' '}
+                                {faNum(step.liveProgress.success_count)} · ناموفق:{' '}
+                                {faNum(step.liveProgress.fail_count)}
+                              </span>
+                            )}
+                            {step.result && (
+                              <span>
+                                منبع: <b>{faNum(step.result.source_total)}</b> · پردازش:{' '}
+                                <b>{faNum(step.result.processed)}</b> · موفق:{' '}
+                                <b className="adm-text-success">{faNum(step.result.success)}</b> · ناموفق:{' '}
+                                <b className="adm-text-failure">{faNum(step.result.fail)}</b>
+                                {step.result.rebuild ? ` · حذف قبلی: ${faNum(step.result.deleted)}` : ''}
+                              </span>
+                            )}
+                            {step.error && <span className="adm-step-error" title={step.error}>{step.error}</span>}
+                            <StatusBadge status={step.status} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );
