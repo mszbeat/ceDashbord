@@ -56,7 +56,7 @@
     radial-gradient(ellipse at 92% 14%,rgba(39,207,196,.13),transparent 28rem),
     radial-gradient(ellipse at 55% 100%,rgba(144,114,255,.1),transparent 38rem),
     var(--adm-bg);
-  background-attachment:fixed;
+  background-attachment:scroll;
 }
 :root[data-theme="dark"] .adm-root {
   background:
@@ -64,7 +64,7 @@
     radial-gradient(ellipse at 94% 14%,rgba(20,194,176,.12),transparent 29rem),
     radial-gradient(ellipse at 48% 95%,rgba(130,96,240,.12),transparent 40rem),
     var(--adm-bg);
-  background-attachment:fixed;
+  background-attachment:scroll;
 }
 .adm-container { max-width:1500px; padding-inline:clamp(16px,3vw,44px); }
 .adm-topbar { min-height:88px; padding-block:15px; isolation:isolate; background:transparent; }
@@ -149,3 +149,12 @@
   .adm-modal { width:min(100% - 24px,560px); padding:20px 16px; }
 }
 @media(prefers-reduced-motion:reduce) { .adm-root *, .adm-root *::before,.adm-root *::after { transition-duration:.01ms!important; animation-duration:.01ms!important; } }
+
+/* Scroll-performance: keep the glass palette, but avoid repeatedly compositing large blur layers. */
+.adm-card,.adm-job-card,.adm-step-item,.adm-modal,.adm-gate-card,.adm-cron-status-box,.adm-details,.adm-table-wrap,.adm-clock-chip,.adm-metric-box,
+.adm-user-chip,.adm-btn,.adm-input,.adm-select,.adm-pill,.adm-choice-btn,.adm-quick-days,.adm-badge {
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.adm-card { transition:none; }
+.adm-bank-grid .adm-card:hover { transform:none; box-shadow:var(--glass-shadow); }

@@ -84,6 +84,13 @@ test('هدر ادمین تمام‌عرض است و خاموشی فقط اجرا
   assert.doesNotMatch(ingestion, /WHERE status IN \('running','partial'\)/);
 });
 
+test('CSS پنل ادمین برای اسکرول از backdrop blur و background ثابت استفاده نمی‌کند', () => {
+  const css = read('app/admin/glass-redesign.css');
+  assert.doesNotMatch(css, /background-attachment:fixed/);
+  assert.match(css, /Scroll-performance:[\s\S]*?backdrop-filter:none/);
+  assert.match(css, /\.adm-bank-grid \.adm-card:hover \{ transform:none/);
+});
+
 test('نام تهران در متن‌های داشبورد ادمین نمایش داده نمی‌شود', () => {
   const admin = read('app/admin/AdminClient.tsx');
   assert.doesNotMatch(admin, /تهران/);
