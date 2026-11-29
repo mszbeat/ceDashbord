@@ -56,6 +56,13 @@ test('دکمهٔ اصلی پنل ادمین در حالت عادی هم آبی �
   assert.match(tail, /\.adm-btn\.adm-btn-primary:disabled/);
 });
 
+test('نام تهران در متن‌های داشبورد ادمین نمایش داده نمی‌شود', () => {
+  const admin = read('app/admin/AdminClient.tsx');
+  assert.doesNotMatch(admin, /تهران/);
+  assert.ok(admin.includes('<span>ساعت سرور</span>'));
+  assert.match(admin, /زمان اجرای بعدی:/);
+});
+
 test('پایش اجراها فقط پنج جاب آخر را نشان می‌دهد و جزئیات گام‌ها پیش‌فرض بسته است', () => {
   const monitor = read('app/admin/JobsMonitor.tsx');
   const css = read('app/admin/admin.css');

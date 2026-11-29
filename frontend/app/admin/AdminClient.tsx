@@ -633,7 +633,7 @@ export default function AdminClient({ initialAuth, initialOverview }: AdminClien
           </div>
           <div className="adm-clock-strip">
             <div className="adm-clock-chip">
-              <span>ساعت سرور (تهران)</span>
+              <span>ساعت سرور</span>
               <strong className="adm-ltr">{faNum(overview?.serverClock?.tehranTime || '--:--')}</strong>
             </div>
             <div className="adm-clock-chip">
@@ -997,7 +997,7 @@ export default function AdminClient({ initialAuth, initialOverview }: AdminClien
             {overview?.cron && (
               <div className="adm-cron-status-box">
                 <div>
-                  <span style={{ color: 'var(--adm-muted)' }}>زمان اجرای بعدی (تهران): </span>
+                  <span style={{ color: 'var(--adm-muted)' }}>زمان اجرای بعدی: </span>
                   {overview.cron.enabled && overview.cron.next_run ? (
                     <strong>
                       <span className="adm-ltr">{faNum(overview.cron.next_run.jalaliDay)}</span> — ساعت{' '}
@@ -1069,7 +1069,7 @@ export default function AdminClient({ initialAuth, initialOverview }: AdminClien
                   <div className="adm-row-2">
                     <div>
                       <label className="adm-label" htmlFor="adm-cron-hour">
-                        ساعت (۰ تا ۲۳ — تهران)
+                        ساعت (۰ تا ۲۳)
                       </label>
                       <input
                         id="adm-cron-hour"
@@ -1105,7 +1105,7 @@ export default function AdminClient({ initialAuth, initialOverview }: AdminClien
                 ) : (
                   <div>
                     <label className="adm-label" htmlFor="adm-cron-expr">
-                      عبارت ۵فیلدی Cron (دقیقه ساعت روزماه ماه روزهفته — منطقه زمانی تهران)
+                      عبارت ۵فیلدی Cron (دقیقه ساعت روزماه ماه روزهفته)
                     </label>
                     <input
                       id="adm-cron-expr"
