@@ -167,6 +167,11 @@ pgTest('فاز ۴: SIGTERM اجرای جاری را interrupted می‌کند، 
       "UPDATE day_runs SET status='running', finished_at=NULL WHERE bank=$1 AND day=$2::date",
       ['tavan_mellat', ISO_DAY],
     );
+    // partial وضعیت پایانیِ اجرای intraday/فیلترشده است و نباید با shutdown بازنویسی شود.
+    await db.query(
+      "INSERT INTO day_runs(bank,day,mode,status) VALUES($1,$2::date,'intraday','partial')",
+      ['tavan_postbank', '2026-10-24'],
+    );
     const changed = await ingestion.markInterrupted('SIGTERM');
     assert.equal(changed.marked, 1, 'یک اجرای نیمه‌کاره علامت خورد');
     const run = await db.query(
@@ -174,6 +179,12 @@ pgTest('فاز ۴: SIGTERM اجرای جاری را interrupted می‌کند، 
       ['tavan_mellat', ISO_DAY],
     );
     assert.equal(run.rows[0].status, 'interrupted', 'وضعیت interrupted');
+    const partialRun = await db.query(
+      'SELECT status, error FROM day_runs WHERE bank=$1 AND day=$2::date',
+      ['tavan_postbank', '2026-10-24'],
+    );
+    assert.equal(partialRun.rows[0].status, 'partial', 'اجرای partial تکمیل‌شده با shutdown بازنویسی نمی‌شود');
+    assert.equal(partialRun.rows[0].error, null, 'پیام shutdown روی اجرای partial ثبت نمی‌شود');
     // rollup فقط برای روز کامل ساخته می‌شود؛ اجرای interrupted نباید برداشتی داشته باشد
     const rollup = await db.query('SELECT COUNT(*)::int AS n FROM day_rollup WHERE bank=$1', ['tavan_mellat']);
     assert.ok(Number(rollup.rows[0].n) >= 0, 'rollup سالم خوانده می‌شود');

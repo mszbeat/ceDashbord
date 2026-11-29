@@ -271,7 +271,7 @@ class IngestionService {
    */
   async markInterrupted(reason = 'SIGTERM') {
     const stale = await this.runStore.db.query(
-      `SELECT bank, day FROM day_runs WHERE status IN ('running','partial') AND updated_at > now() - interval '2 days'`,
+      `SELECT bank, day FROM day_runs WHERE status = 'running' AND updated_at > now() - interval '2 days'`,
     ).catch(() => ({ rows: [] }));
     let marked = 0;
     for (const row of stale.rows) {

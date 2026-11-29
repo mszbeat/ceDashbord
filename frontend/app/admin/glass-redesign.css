@@ -67,7 +67,8 @@
   background-attachment:fixed;
 }
 .adm-container { max-width:1500px; padding-inline:clamp(16px,3vw,44px); }
-.adm-topbar { min-height:88px; padding-block:15px; }
+.adm-topbar { min-height:88px; padding-block:15px; isolation:isolate; background:transparent; }
+.adm-topbar::before { content:""; position:absolute; inset:0 auto 0 50%; width:100vw; transform:translateX(-50%); background:var(--adm-bg); border-bottom:1px solid var(--glass-line); z-index:-1; pointer-events:none; }
 .adm-brand { gap:14px; }
 .adm-brand-mark { width:48px; height:48px; border-radius:17px; background:linear-gradient(145deg,#536dfe,#293fba 58%,#24c9bb); box-shadow:0 10px 24px rgba(83,109,254,.25),inset 0 1px 0 rgba(255,255,255,.32); }
 .adm-brand strong { letter-spacing:-.035em; }

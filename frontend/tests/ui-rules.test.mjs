@@ -76,6 +76,14 @@ test('جست‌وجوی جدول با debounce به API پایگاه داده م
   assert.match(render, /placeholder="جست‌وجو در همهٔ گزارش‌های پایگاه داده/);
 });
 
+test('هدر ادمین تمام‌عرض است و خاموشی فقط اجراهای در حال اجرا را interrupted می‌کند', () => {
+  const glassCss = read('app/admin/glass-redesign.css');
+  const ingestion = read('../backend/services/ingestion/ingestion.service.js');
+  assert.match(glassCss, /\.adm-topbar::before\s*\{[^}]*width:100vw/);
+  assert.match(ingestion, /FROM day_runs WHERE status = 'running' AND updated_at/);
+  assert.doesNotMatch(ingestion, /WHERE status IN \('running','partial'\)/);
+});
+
 test('نام تهران در متن‌های داشبورد ادمین نمایش داده نمی‌شود', () => {
   const admin = read('app/admin/AdminClient.tsx');
   assert.doesNotMatch(admin, /تهران/);
