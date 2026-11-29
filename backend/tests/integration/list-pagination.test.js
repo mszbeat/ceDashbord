@@ -82,6 +82,35 @@ pgTest('۳-الف: مجموع صفحه‌ها = total، بدون تکرار و �
   }
 }, { timeout: 120000 });
 
+pgTest('جست‌وجوی فهرست در دیتابیس فیلتر و شمارش را روی همهٔ رکوردها اعمال می‌کند', async () => {
+  const db = await createTestDatabase('pagesearch');
+  try {
+    const { service } = await setup(db, 120);
+    const first = await service.list({
+      bank: 'tavan_mellat', from: '1405-08-01', to: '1405-09-30', type: 'all', search: 'uk-', limit: 50,
+    });
+    assert.equal(first.total, 120);
+    assert.equal(first.rows.length, 50);
+    assert.ok(first.nextCursor, 'نتیجهٔ جست‌وجو باید صفحه‌بندی داشته باشد');
+
+    const second = await service.list({
+      bank: 'tavan_mellat', from: '1405-08-01', to: '1405-09-30', type: 'all', search: 'uk-', limit: 50,
+      cursor: first.nextCursor,
+    });
+    assert.equal(second.total, 120, 'شمارنده برای هر صفحه بر اساس کل نتایج جست‌وجو است');
+    assert.equal(second.rows.length, 50);
+    assert.ok(!first.rows.some((row) => second.rows.some((next) => next.request_id === row.request_id)));
+
+    const exact = await service.list({
+      bank: 'tavan_mellat', from: '1405-08-01', to: '1405-09-30', type: 'all', search: 'uk-119', limit: 50,
+    });
+    assert.equal(exact.total, 1);
+    assert.equal(exact.rows[0].unique_key, 'uk-119');
+  } finally {
+    await db.close();
+  }
+}, { timeout: 120000 });
+
 pgTest('۳-الف: صفحه‌بندی رکوردهای یک شاخص (flag) هم کامل است', async () => {
   const db = await createTestDatabase('pageflag');
   try {

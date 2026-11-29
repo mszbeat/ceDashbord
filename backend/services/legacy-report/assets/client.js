@@ -344,6 +344,15 @@
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   // هم‌راستا با nf سرور: اعداد همهٔ صفحه‌های جدول لاتین و با جداکنندهٔ en-US باشند.
   const numberFormat = new Intl.NumberFormat('en-US');
+  function normalizeSearchQuery(value) {
+    const text = formatDigits(String(value ?? '').trim());
+    const date = text.match(/^(1[34]\d{2})[/-](\d{1,2})[/-](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2}))?$/);
+    if (!date) {
+      return /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text) ? text.replace(/,/g, '').slice(0, 200) : text.slice(0, 200);
+    }
+    return `${date[1]}${date[2].padStart(2, '0')}${date[3].padStart(2, '0')}`
+      + (date[4] ? `${date[4].padStart(2, '0')}${date[5].padStart(2, '0')}` : '');
+  }
   function appendCell(row, value, { ltr = false } = {}) {
     const cell = document.createElement('td');
     if (ltr) cell.dir = 'ltr';
@@ -570,7 +579,8 @@
     const status = pager.querySelector('.table-page-status');
     prev.disabled = loading || pageNo <= 1;
     next.disabled = loading || pageNo * pageSize >= total;
-    label.textContent = `صفحهٔ ${numberFormat.format(pageNo)} · ${numberFormat.format(Math.min((pageNo - 1) * pageSize + 1,total))} تا ${numberFormat.format(Math.min(pageNo * pageSize,total))} از ${numberFormat.format(total)}`;
+    const first = total ? (pageNo - 1) * pageSize + 1 : 0;
+    label.textContent = `صفحهٔ ${numberFormat.format(pageNo)} · ${numberFormat.format(first)} تا ${numberFormat.format(Math.min(pageNo * pageSize,total))} از ${numberFormat.format(total)}`;
     status.textContent = loading ? 'در حال دریافت حداکثر ۵۰ رکورد از پایگاه داده…'
       : error ? 'دریافت این صفحه ناموفق بود؛ دوباره تلاش کنید.' : '';
     status.dataset.error = error ? 'true' : 'false';
@@ -586,17 +596,19 @@
   }
   async function fetchTablePage(pager, pageNo) {
     const state = tablePagerStates.get(pager);
-    if (!state || state.loading || pageNo < 2) return;
+    if (!state || state.loading || pageNo < 1) return;
     if (state.pages.has(pageNo)) {
       const page = state.pages.get(pageNo);
       const table = buildRecordTable(page,pageNo,state.template); table.id = pager.dataset.tablePagination;
       state.host.replaceChildren(table); state.pageNo = pageNo;
-      state.tools?._refresh?.();
       updateTablePager(pager,pageNo,state.total);
+      state.tools?._refresh?.();
       return;
     }
+    if (pageNo < 2) return;
     state.loading = true; state.requestPage = pageNo;
     state.requestCursor = state.cursors.get(pageNo) || null;
+    const generation = state.generation || 0;
     updateTablePager(pager,state.pageNo,state.total,true);
     try {
       const form = document.querySelector('#ce-live-controls form');
@@ -610,6 +622,8 @@
       if (pager.dataset.listId) params.set('id',pager.dataset.listId);
       if (pager.dataset.listValue) params.set('value',pager.dataset.listValue);
       if (pager.dataset.listStatus) params.set('status',pager.dataset.listStatus);
+      if (state.search) params.set('search',state.search);
+      if (state.searchField) params.set('searchField',state.searchField);
       const cursor = state.cursors.get(pageNo);
       const useOffset = pager.dataset.listType === 'slow' || !cursor;
       if (useOffset) params.set('offset',String((pageNo - 1) * 50));
@@ -619,6 +633,7 @@
       });
       if (!response.ok) throw new Error('list request failed');
       const page = normalizeListBody(await response.json());
+      if (generation !== (state.generation || 0)) return;
       state.pages.set(pageNo,page); state.pageNo = pageNo; state.total = page.total;
       if (!useOffset && cursor) state.cursors.set(pageNo,cursor);
       else if (useOffset) state.cursors.delete(pageNo);
@@ -626,11 +641,13 @@
       else state.cursors.delete(pageNo + 1);
       const table = buildRecordTable(page,pageNo,state.template); table.id = pager.dataset.tablePagination;
       state.host.replaceChildren(table);
-      state.tools?._refresh?.();
       updateTablePager(pager,pageNo,page.total);
+      state.tools?._refresh?.();
     } catch {
-      updateTablePager(pager,state.pageNo,state.total,false,true);
-    } finally { state.loading = false; }
+      if (generation === (state.generation || 0)) updateTablePager(pager,state.pageNo,state.total,false,true);
+    } finally {
+      if (generation === (state.generation || 0)) state.loading = false;
+    }
   }
   document.querySelectorAll('[data-table-pagination]').forEach((pager) => {
     const tableId = pager.dataset.tablePagination;
@@ -648,9 +665,9 @@
     tablePagerStates.set(pager,state);
     pager.querySelector('[data-page-prev]').addEventListener('click', () => {
       if (state.loading || state.pageNo <= 1) return;
-      if (state.pageNo === 2) {
+      if (state.pageNo === 2 && !state.searchActive) {
         host.innerHTML = state.initialMarkup; state.pageNo = 1;
-        pager.querySelector('.table-tools')?._refresh?.(); updateTablePager(pager,1,state.total);
+        updateTablePager(pager,1,state.total); state.tools?._refresh?.();
       } else void fetchTablePage(pager,state.pageNo - 1);
     });
     pager.querySelector('[data-page-next]').addEventListener('click', () => {
@@ -700,30 +717,126 @@
   document.querySelectorAll('.table-tools').forEach((tools) => {
     const search = tools.querySelector('input'), button = tools.querySelector('button');
     const status = tools.querySelector('.result-count');
+    const tableId = tools.dataset.table;
+    const table = document.getElementById(tableId);
+    const host = table?.closest('.table-wrap');
+    if (!search || !button || !status || !table || !host) return;
     if (postbankOnly) {
       search.placeholder = 'جست‌وجو فقط با requestId…';
       tools.querySelector('label').textContent = 'جست‌وجو بر اساس requestId';
     }
-    const currentRows = () => [...(document.getElementById(tools.dataset.table)?.querySelectorAll('tbody tr') || [])];
-    const currentHeaders = () => [...(document.getElementById(tools.dataset.table)?.querySelectorAll('thead th') || [])].map((cell) => cell.dataset.key || cell.textContent.trim());
+    const pager = [...document.querySelectorAll('[data-table-pagination]')]
+      .find((item) => item.dataset.tablePagination === tableId) || null;
+    const caption = [...document.querySelectorAll('[data-search-caption]')]
+      .find((item) => item.dataset.searchCaption === tableId) || null;
+    const initialCaption = caption?.textContent || '';
+    const countNode = [...document.querySelectorAll('[data-search-count]')]
+      .find((item) => item.dataset.searchCount === tableId) || null;
+    const initialCount = countNode?.textContent || '';
+    let state = pager ? tablePagerStates.get(pager) : null;
+    if (!state) {
+      const template = table.cloneNode(false);
+      if (table.tHead) template.appendChild(table.tHead.cloneNode(true));
+      const templateBody = document.createElement('tbody');
+      if (table.tBodies[0]?.rows[0]) templateBody.appendChild(table.tBodies[0].rows[0].cloneNode(true));
+      template.appendChild(templateBody);
+      state = { host, tools, template, initialMarkup:host.innerHTML, pageNo:1,
+        total:Number(table.querySelectorAll('tbody tr').length)||0, loading:false, pages:new Map(), cursors:new Map() };
+    }
+    state.tools = tools;
+    state.generation = state.generation || 0;
+    state.search = '';
+    state.searchField = postbankOnly ? 'requestId' : '';
+    state.searchActive = false;
+    const currentRows = () => [...(document.getElementById(tableId)?.querySelectorAll('tbody tr') || [])];
+    const currentHeaders = () => [...(document.getElementById(tableId)?.querySelectorAll('thead th') || [])]
+      .map((cell) => cell.dataset.key || cell.textContent.trim());
     const cellValue = (row, index) => index < 0 ? ''
       : row.cells[index]?.querySelector('button.copy-id')?.dataset.identifier || row.cells[index]?.textContent.trim() || '';
     const update = () => {
-      const rows = currentRows(), headers = currentHeaders();
-      const indexKey = headers.indexOf('uniqueKey'), indexRequest = headers.indexOf('requestId');
-      const query = search.value.trim().toLocaleLowerCase();
-      let visible = 0;
-      for (const row of rows) {
-        const searchable = postbankOnly ? cellValue(row, indexRequest)
-          : `${row.textContent} ${cellValue(row, indexKey)} ${cellValue(row, indexRequest)}`;
-        row.hidden = !!query && !searchable.toLocaleLowerCase().includes(query);
-        if (!row.hidden) visible++;
+      const rows = currentRows();
+      if (state.searchActive) {
+        status.textContent = state.search
+          ? `نمایش ${numberFormat.format(rows.length)} از ${numberFormat.format(state.total)} نتیجه`
+          : `نمایش ${numberFormat.format(rows.length)} از ${numberFormat.format(state.total)} ردیف`;
+        if (caption) {
+          if (!state.total) caption.textContent = state.search ? 'نتیجه‌ای برای جست‌وجو پیدا نشد.' : 'رکوردی برای نمایش وجود ندارد.';
+          else {
+            const first = (state.pageNo - 1) * 50 + 1;
+            const last = Math.min(state.pageNo * 50,state.total);
+            caption.textContent = `نمایش ${numberFormat.format(first)} تا ${numberFormat.format(last)} از ${numberFormat.format(state.total)} ${state.search ? 'نتیجهٔ جست‌وجو' : 'رکورد'}.`;
+          }
+        }
+        if (countNode) countNode.textContent = `${numberFormat.format(state.total)} ${state.search ? 'نتیجه' : 'گزارش'}`;
+      } else {
+        status.textContent = `${numberFormat.format(rows.length)} ردیف`;
+        if (caption) caption.textContent = initialCaption;
+        if (countNode) countNode.textContent = initialCount;
       }
-      status.textContent = query ? `${visible} نتیجه از ${rows.length} ردیف` : `${rows.length} ردیف`;
     };
     tools._refresh = update;
-    search.addEventListener('input', update);
     update();
+
+    let debounceTimer = null;
+    search.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      state.searchController?.abort();
+      const generation = ++state.generation;
+      state.loading = false;
+      state.search = normalizeSearchQuery(search.value);
+      state.searchActive = true;
+      state.pageNo = 1;
+      state.pages.clear();
+      state.cursors.clear();
+      status.textContent = 'جست‌وجو در پایگاه داده پس از مکث…';
+      status.removeAttribute('data-error');
+      if (pager) updateTablePager(pager,1,state.total,true);
+      debounceTimer = setTimeout(async () => {
+        if (generation !== state.generation) return;
+        const controller = new AbortController();
+        state.searchController = controller;
+        state.loading = true;
+        try {
+          const form = document.querySelector('#ce-live-controls form');
+          const params = new URLSearchParams({ type:tools.dataset.listType || 'all', limit:'50', offset:'0' });
+          const bank = form?.elements.namedItem('bank')?.value || document.body.dataset.bank;
+          const from = form?.elements.namedItem('from')?.value || '';
+          const to = form?.elements.namedItem('to')?.value || '';
+          if (bank) params.set('bank',bank);
+          if (from) params.set('from',from);
+          if (to) params.set('to',to);
+          if (tools.dataset.listId) params.set('id',tools.dataset.listId);
+          if (tools.dataset.listValue) params.set('value',tools.dataset.listValue);
+          if (tools.dataset.listStatus) params.set('status',tools.dataset.listStatus);
+          if (state.search) params.set('search',state.search);
+          if (state.searchField) params.set('searchField',state.searchField);
+          const response = await fetch(`/api/list?${params.toString()}`, {
+            credentials:'include', cache:'no-store', headers:{ accept:'application/json' }, signal:controller.signal,
+          });
+          if (!response.ok) throw new Error('list request failed');
+          const page = normalizeListBody(await response.json());
+          if (generation !== state.generation) return;
+          state.pages.set(1,page);
+          state.pageNo = 1;
+          state.total = page.total;
+          if (page.nextCursor && page.total > page.items.length) state.cursors.set(2,page.nextCursor);
+          const replacement = buildRecordTable(page,1,state.template);
+          replacement.id = tableId;
+          state.host.replaceChildren(replacement);
+          if (pager) updateTablePager(pager,1,page.total);
+          status.removeAttribute('data-error');
+          update();
+        } catch (error) {
+          if (generation !== state.generation || error?.name === 'AbortError') return;
+          status.textContent = 'جست‌وجو در پایگاه داده ناموفق بود؛ دوباره تلاش کنید.';
+          status.dataset.error = 'true';
+          if (pager) updateTablePager(pager,state.pageNo,state.total,false,true);
+        } finally {
+          if (generation === state.generation) state.loading = false;
+        }
+      }, 1500);
+    });
+
     button.addEventListener('click', async () => {
       const rows = currentRows(), headers = currentHeaders();
       const indexKey = headers.indexOf('uniqueKey'), indexRequest = headers.indexOf('requestId');

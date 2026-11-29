@@ -56,6 +56,20 @@ test('دکمهٔ اصلی پنل ادمین در حالت عادی هم آبی �
   assert.match(tail, /\.adm-btn\.adm-btn-primary:disabled/);
 });
 
+test('جست‌وجوی جدول با debounce به API پایگاه داده می‌رود و شمارنده را از نتایج سرور می‌گیرد', () => {
+  const client = read('../backend/services/legacy-report/assets/client.js');
+  const render = read('../backend/services/legacy-report/render.js');
+  assert.match(client, /search\.addEventListener\('input'/);
+  assert.match(client, /\}, 1500\)/);
+  assert.match(client, /params\.set\('search',state\.search\)/);
+  assert.match(client, /نمایش \$\{numberFormat\.format\(rows\.length\)\} از \$\{numberFormat\.format\(state\.total\)\} نتیجه/);
+  assert.match(client, /data-search-caption/);
+  assert.match(client, /data-search-count/);
+  assert.doesNotMatch(client, /row\.hidden = !!query/);
+  assert.match(render, /data-list-type=/);
+  assert.match(render, /placeholder="جست‌وجو در همهٔ گزارش‌های پایگاه داده/);
+});
+
 test('نام تهران در متن‌های داشبورد ادمین نمایش داده نمی‌شود', () => {
   const admin = read('app/admin/AdminClient.tsx');
   assert.doesNotMatch(admin, /تهران/);

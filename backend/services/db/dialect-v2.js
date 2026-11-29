@@ -24,6 +24,45 @@ function jsonbKeyOrder(a, b) {
   return Buffer.compare(ab, bb);
 }
 
+function databaseSearchClause(search, masks, add, searchField) {
+  const queryParam = add(search);
+  if (searchField === 'requestId') return `strpos(lower(s.request_id::text), lower(${queryParam})) > 0`;
+  const safeText = (value) => `'${String(value).replace(/'/g, "''")}'`;
+  const flagText = Object.entries(masks).map(([id, mask]) =>
+    `CASE WHEN (s.flags & ${mask.toString()}) <> 0 THEN ${safeText(`${id} true بله`)} ELSE ${safeText(`${id} false خیر`)} END`,
+  );
+  const valueText = `COALESCE((
+    SELECT string_agg(v.value, ' ')
+      FROM value_dict v
+     WHERE v.bank = $3::text AND (
+       (v.kind = 'model' AND v.code = s.model_code) OR
+       (v.kind = 'status' AND v.code = s.status_code) OR
+       (v.kind = 'error' AND v.code = s.error_code) OR
+       (v.kind = 'message' AND v.code = s.message_code) OR
+       (v.kind = 'amountKind' AND v.code = s.amount_kind)
+     )
+  ), '')`;
+  const categoryText = `COALESCE((
+    SELECT string_agg(cd.value, ' ')
+      FROM unnest(s.cat_codes) WITH ORDINALITY AS c(value_code, cat_code)
+      JOIN cat_dict cd ON cd.bank = $3::text
+       AND cd.cat_code = c.cat_code AND cd.value_code = c.value_code
+  ), '')`;
+  const flags = flagText.length ? `concat_ws(' ', ${flagText.join(', ')})` : "''";
+  const conditions = [`strpos(lower(concat_ws(' ', to_jsonb(s)::text, to_jsonb(d)::text, ${valueText}, ${categoryText}, ${flags}, CASE WHEN s.is_success THEN 'موفق success true' ELSE 'ناموفق fail false' END)), lower(${queryParam})) > 0`];
+  const digits = String(search).replace(/\D/g, '');
+  if (/^1[34]\d{6}$/.test(digits)) {
+    const isoDay = toDateIso(digits);
+    if (isoDay) conditions.push(`s.day = ${add(isoDay)}::date`);
+  } else if (/^1[34]\d{10}$/.test(digits)) {
+    const minuteStart = stampEpochMs(digits);
+    if (minuteStart !== null) {
+      conditions.push(`(s.ts >= ${add(minuteStart)}::bigint AND s.ts < ${add(minuteStart + 60000)}::bigint)`);
+    }
+  }
+  return `(${conditions.join(' OR ')})`;
+}
+
 const BANK_OF_TABLE = {
   samples_mellat: 'tavan_mellat',
   samples_resalat: 'tavan_resalat',
@@ -243,8 +282,10 @@ class V2Dialect {
    * `/api/list` روی v2.
    * ورودی همان `{type, id, value, status}` است که v1 از پارامترها می‌ساخت.
    */
-  async list({ table, params = {}, type, id, value, status, limit, offset, from, to, cursor }) {
+  async list({ table, params = {}, type, id, value, status, limit, offset, from, to, cursor, search, searchField }) {
     const bankKey = this.bankOf(table);
+    search = String(search ?? params.search ?? '').trim().slice(0, 200);
+    searchField = searchField ?? params.searchField;
     // همان قواعد تفسیر `type/id/value` که `dialect-v1.buildList` دارد
     if (!type) {
       const raw = params.indicator || '';
@@ -321,6 +362,7 @@ class V2Dialect {
     if (status === 'success' || status === 'fail') {
       where.push(`s.is_success = ${add(status === 'success')}`);
     }
+    if (search) where.push(databaseSearchClause(search, masks, add, searchField));
 
     /**
      * ۳-الف — صفحه‌بندی keyset.
@@ -352,7 +394,7 @@ class V2Dialect {
         LIMIT ${add(limit)}::int ${cursorState ? '' : `OFFSET ${add(safeOffset)}::int`}`;
     const result = await this.db.query(sql, values);
     const total = await this.countForFilter(bankKey, table, where, values, {
-      type, id, value, status, fromIso, toIso, masks, metricColumnMap,
+      type, id, value, status, search, searchField, fromIso, toIso, masks, metricColumnMap,
     });
     // نگاشت سبک: فهرست به jsonb‌های `sample_detail` نیازی ندارد (۶۸KB→۰ در ۱۰۰ ردیف)
     const masksForList = masks;
@@ -420,7 +462,7 @@ class V2Dialect {
     // یک‌بار دیکشنری را بازخوانی و نگاشت را تکرار می‌کنیم تا هیچ برچسبی خالی نماند.
     if (catMisses && this.refreshDicts) {
       await this.refreshDicts();
-      return this.list({ table, params, type, id, value, status, limit, offset, from, to, cursor });
+      return this.list({ table, params, type, id, value, status, limit, offset, from, to, cursor, search, searchField });
     }
     const lastRow = result.rows[result.rows.length - 1];
     return {
@@ -479,12 +521,12 @@ class V2Dialect {
   async countForFilter(bankKey, table, where, values, filter) {
     // همان شرط‌های WHERE مسیر فهرست (شامل بازهٔ روز با $1/$2) دوباره استفاده می‌شوند
     const base = [where[0]];
-    const params = [filter.fromIso, filter.toIso];
+    const params = filter.search ? [filter.fromIso, filter.toIso, bankKey] : [filter.fromIso, filter.toIso];
     const push = (value) => {
       params.push(value);
       return `$${params.length}`;
     };
-    const { type, id, value, status, masks, metricColumnMap } = filter;
+    const { type, id, value, status, search, searchField, masks, metricColumnMap } = filter;
     if (type === 'flag' && id && masks[id]) base.push(`(s.flags & ${masks[id].toString()}) <> 0`);
     else if (type === 'cat' && id) {
       const catCode = this.registry[bankKey].cat.indexOf(id) + 1;
@@ -507,8 +549,11 @@ class V2Dialect {
       base.push(`(s.flags & ${masks[id].toString()}) <> 0`);
     }
     if (status === 'success' || status === 'fail') base.push(`s.is_success = ${push(status === 'success')}`);
+    if (search) base.push(databaseSearchClause(search, masks, push, searchField));
     const result = await this.db.query(
-      `SELECT COUNT(*)::int AS n FROM ${table} s WHERE ${base.join(' AND ')}`,
+      `SELECT COUNT(*)::int AS n FROM ${table} s
+        ${search ? 'LEFT JOIN sample_detail d ON d.bank = $3::text AND d.day = s.day AND d.request_id = s.request_id' : ''}
+       WHERE ${base.join(' AND ')}`,
       params,
     );
     return Number(result.rows[0]?.n ?? 0);

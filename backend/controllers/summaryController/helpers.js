@@ -239,6 +239,8 @@ exports.list = async function (queryString, session) {
     id: query.id || undefined,
     value: query.value || undefined,
     status: query.status || undefined,
+    search: query.search || undefined,
+    searchField: query.searchField || undefined,
     limit: query.limit ? Number(query.limit) : undefined,
     offset: query.offset ? Number(query.offset) : undefined,
     cursor: query.cursor ? String(query.cursor) : undefined,

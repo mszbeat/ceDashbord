@@ -38,6 +38,15 @@ function createV1Session(db) {
       const limit = Math.min(Math.max(Number(params.limit ?? 50) || 50, 1), 50);
       const offset = Math.max(Number(params.offset ?? 0) || 0, 0);
       const built = v1.buildList({ table, params, sqlParams });
+      const search = String(params.search ?? '').trim();
+      if (search) {
+        const searchParam = `$${sqlParams.push(search)}`;
+        built.where += params.searchField === 'requestId'
+          ? ` AND strpos(lower(request_id::text), lower(${searchParam})) > 0`
+          : ` AND strpos(lower(concat_ws(' ', to_jsonb(${table})::text,
+              replace(replace(to_jsonb(${table})::text, 'true', 'بله'), 'false', 'خیر'),
+              CASE WHEN is_success THEN 'موفق success true' ELSE 'ناموفق fail false' END)), lower(${searchParam})) > 0`;
+      }
       const baseWhere = built.where;
       let cursorState = null;
       const canCursor = built.order === 'day, COALESCE(stamp_key, \'\'), request_id';

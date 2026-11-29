@@ -14,6 +14,26 @@ function makeRow(id, requestId) {
   };
 }
 
+test('v1 list applies search to database rows and keeps the search in filtered totals', async () => {
+  const queries = [];
+  const db = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      return { rows: [{ ...makeRow(1, 'request-match'), total_count: 1 }] };
+    },
+  };
+  const dialect = createV1Session(db);
+  const result = await dialect.list({
+    table: 'samples_mellat',
+    params: { from: '1405-08-01', to: '1405-08-30', type: 'all', limit: 50, search: 'request-match' },
+  });
+  assert.equal(result.total, 1);
+  assert.equal(result.rows[0].request_id, 'request-match');
+  assert.ok(queries[0].sql.includes('to_jsonb(samples_mellat)::text'));
+  assert.ok(queries[0].sql.includes('lower($3)) > 0'));
+  assert.equal(queries[0].params[2], 'request-match');
+});
+
 test('v1 list continues with a stable cursor and preserves total count', async () => {
   const queries = [];
   let listCalls = 0;

@@ -53,6 +53,8 @@ exports.list = {
     id: { type: 'string', errorMessages: { type: 'id must be a string' } },
     value: { type: 'string', errorMessages: { type: 'value must be a string' } },
     status: { type: 'string', errorMessages: { type: 'status must be a string' } },
+    search: { type: 'string', errorMessages: { type: 'search must be a string' } },
+    searchField: { type: 'string', errorMessages: { type: 'searchField must be a string' } },
     limit: { type: 'string', errorMessages: { type: 'limit must be numeric string' } },
     offset: { type: 'string', errorMessages: { type: 'offset must be numeric string' } },
     // ۳-الف: صفحه‌بندی keyset (base64url از {d,t,id} یا {v,id})

@@ -926,9 +926,11 @@ class SummaryService {
     const limit = Math.min(Math.max(Number(params.limit ?? 50) || 50, 1), maxLimit);
     const offset = Math.max(Number(params.offset ?? 0) || 0, 0);
     const cursor = typeof params.cursor === 'string' && params.cursor ? params.cursor : null;
+    const search = String(params.search ?? '').replace(/\u0000/g, '').trim().slice(0, 200);
+    const searchField = params.searchField === 'requestId' ? 'requestId' : undefined;
 
     const result = await this.dialect.list({
-      table, params: { ...params, from, to }, from, to, limit, offset, cursor,
+      table, params: { ...params, from, to, search, searchField }, from, to, limit, offset, cursor, search, searchField,
     });
     return {
       bank: params.bank,
