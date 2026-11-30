@@ -15,4 +15,17 @@ function normalizeFacilities(value) {
 }
 const facilityKind = value => normalizeFacilities(value).kind;
 const hasFacilities = value => normalizeFacilities(value).items.length > 0;
-module.exports={normalizeFacilities,facilityKind,hasFacilities};
+function mellatRole(item) {
+  const category = item?.DasteBandi;
+  if (category !== 0 && category !== 1 && typeof category !== 'string') return null;
+  const normalized = String(category).trim();
+  return normalized === '0' || normalized === '1' ? Number(normalized) : null;
+}
+function mellatRoleItems(value, role) {
+  return normalizeFacilities(value).items.filter((item) => mellatRole(item) === Number(role));
+}
+function mellatRolesValid(value) {
+  const normalized = normalizeFacilities(value);
+  return normalized.kind === null && normalized.items.every((item) => mellatRole(item) !== null);
+}
+module.exports={normalizeFacilities,facilityKind,hasFacilities,mellatRoleItems,mellatRolesValid};

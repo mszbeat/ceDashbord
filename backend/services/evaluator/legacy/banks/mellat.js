@@ -3,7 +3,7 @@
 const { get, num, isFullArray, meanInstallments,
   isRotbeNullData, ROTBE_CHECK_KEYS, ymIndex, ymFmt, validationIdx } = require('./_helpers');
 const { nf, COMMON_METRICS } = require('../src/common');
-const { normalizeFacilities, hasFacilities } = require('../src/facility-items');
+const { mellatRoleItems } = require('../src/facility-items');
 const N_MONTH = 36;
 const digitsOf = (value) => String(value ?? '').replace(/\D/g, '');
 
@@ -68,7 +68,7 @@ module.exports = function createMellat({ minNull = 3 } = {}) {
   return {
     id: 'tavan_mellat', label: 'ملت', rootLabel: 'input.data', expectedServices: ['iran'], diag,
     collected: (sample) => get(sample, 'input.data'),
-    creditSources: { facilities: (c) => get(c, 'samatFacilities.TashilatItem'), cheques: (c) => get(c, 'samatCheque.chequeList') },
+    creditSources: { facilities: (c) => mellatRoleItems(get(c, 'samatFacilities.TashilatItem'), 1), cheques: (c) => get(c, 'samatCheque.chequeList') },
     // فقط معنای نمایشی اصلاح می‌شود: کلیدها برای سازگاری با داده‌های وابسته دست‌نخورده‌اند.
     overviewNote: 'در دادهٔ خروجی ملت، نام دو کلید جابه‌جا ثبت شده است: output.Credit_Basket توان بازپرداخت (ریال) و output.Tavan_Baz_Pardakht سبد اعتباری به تفکیک رده است. نام کلیدهای خام تغییر نمی‌کند.',
     summaryCols: (sample) => {
@@ -91,7 +91,7 @@ module.exports = function createMellat({ minNull = 3 } = {}) {
       'historicalLoans', 'depositAverage'],
     flags: [
       { id: 'rotbeNull', topic: 'rotbe', label: 'رتبه‌بندی فاقد داده است', short: 'رتبه‌بندی فاقد داده', card: 'normal', daily: true, test: rotbeNull },
-      { id: 'tashilatFull', inspect: false, topic: 'rotbe', label: 'اطلاعات تسهیلات (TashilatItem) موجود است', test: (c) => hasFacilities(get(c, 'samatFacilities.TashilatItem')) },
+      { id: 'tashilatFull', inspect: false, topic: 'rotbe', label: 'تسهیلات نقش اصلی سمات موجود است', test: (c) => mellatRoleItems(get(c, 'samatFacilities.TashilatItem'), 1).length > 0 },
       { id: 'loansFull', inspect: false, topic: 'rotbe', label: 'سوابق وام (historicalLoans) موجود است', test: (c) => isFullArray(get(c, 'historicalLoans')) },
       { id: 'rotbeNullTashilat', topic: 'rotbe', label: 'رتبه‌بندی فاقد داده، اما اطلاعات تسهیلات موجود است', short: 'رتبه‌بندی ناقص / تسهیلات موجود', card: 'warn', daily: true, test: (_c, _s, f) => f.rotbeNull && f.tashilatFull },
       { id: 'rotbeNullLoans', topic: 'rotbe', label: 'رتبه‌بندی فاقد داده، اما سوابق وام موجود است', short: 'رتبه‌بندی ناقص / وام موجود', card: 'warn', daily: true, test: (_c, _s, f) => f.rotbeNull && f.loansFull },
@@ -135,7 +135,7 @@ module.exports = function createMellat({ minNull = 3 } = {}) {
     ],
     lists: [{ title: 'رتبه‌بندی فاقد داده با وجود اطلاعات تسهیلات', when: (f) => f.rotbeNullTashilat,
       apiFilter: { type: 'flag', id: 'rotbeNullTashilat' },
-      row: (c) => ({ 'تعداد تسهیلات': normalizeFacilities(get(c, 'samatFacilities.TashilatItem')).items.length,
+      row: (c) => ({ 'تعداد تسهیلات نقش اصلی': mellatRoleItems(get(c, 'samatFacilities.TashilatItem'), 1).length,
         'تعداد سوابق وام': (get(c, 'historicalLoans') || []).length }) }],
   };
 };
